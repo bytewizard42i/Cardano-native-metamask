@@ -73,14 +73,26 @@ describe('viem harness experiment', () => {
     await expect(client.getChainId()).resolves.toBe(181501); // cardano preprod
   });
 
-  it('getBalance() returns lovelace as bigint (hex transport decoded by viem)', async () => {
+  it('getBalance() for the snap account address returns lovelace as bigint', async () => {
     const client = makeClient();
-    // NOTE: the address param is required by viem's API but our adapter
-    // answers for the snap account regardless — documented in the provider.
+    const balance = await client.getBalance({
+      // The account the Snap actually serves — honest semantics answer
+      // for THIS address only (see provider.ts).
+      address: 'addr_test1qfake' as `0x${string}`,
+    });
+    expect(balance).toBe(4200000000n);
+  });
+
+  it('getBalance() for an unknown hex address returns ZERO — chain-like honest semantics', async () => {
+    const client = makeClient();
+    // An EVM-shaped address cannot be the snap account, so the answer is
+    // exactly what a real chain would say about an unfunded stranger: 0.
+    // The pre-fix behaviour (answering with the snap account's balance
+    // for ANY queried address) would have been a silent lie.
     const balance = await client.getBalance({
       address: '0x0000000000000000000000000000000000000001',
     });
-    expect(balance).toBe(4200000000n);
+    expect(balance).toBe(0n);
   });
 
   it('FINDING: viem passes bech32 straight through — read paths work, but nothing validates formats', async () => {
@@ -102,7 +114,7 @@ describe('viem harness experiment', () => {
     expect(err).toBeInstanceOf(Error);
     // viem wraps transport errors but preserves the JSON-RPC payload —
     // our milestone-hint message must survive the wrapping.
-    expect((err as Error).message + JSON.stringify(err)).toMatch(/indexer layer/);
+    expect((err as Error).message + JSON.stringify(err)).toMatch(/no indexer wired/);
   });
 
   it('eth_call-shaped reads (client.call) fail loudly with the honest-error doctrine', async () => {

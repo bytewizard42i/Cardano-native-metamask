@@ -18,6 +18,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Balance, ChainId, SignedTx, TxPayload } from '@cmm/shared';
 import type { SnapAdapter } from '../adapter';
 import { createEip1193Provider } from './provider';
+import type { IndexerAdapter } from '../indexers/interface';
 import { lookupSyntheticChainId, SYNTHETIC_CHAIN_IDS } from './chain-ids';
 import { ProviderRpcError } from './errors';
 
@@ -175,6 +176,26 @@ describe('createEip1193Provider', () => {
       expect(balance).toBe(`0x${(4200000000).toString(16)}`);
     });
 
+    it('answers 0x0 for any address that is not the snap account (honest semantics)', async () => {
+      const provider = createEip1193Provider({ adapter: makeAdapter(), chain: 'cardano' });
+      await expect(
+        provider.request({
+          method: 'eth_getBalance',
+          params: ['0x0000000000000000000000000000000000000001', 'latest'],
+        }),
+      ).resolves.toBe('0x0');
+    });
+
+    it('matches the snap account case-insensitively', async () => {
+      const provider = createEip1193Provider({ adapter: makeAdapter(), chain: 'cardano' });
+      await expect(
+        provider.request({
+          method: 'eth_getBalance',
+          params: ['ADDR_TEST1QFAKE', 'latest'],
+        }),
+      ).resolves.toBe(`0x${(4200000000).toString(16)}`);
+    });
+
     it('rejects non-latest block tags with -32602', async () => {
       const provider = createEip1193Provider({ adapter: makeAdapter(), chain: 'cardano' });
       const err = await provider
@@ -182,6 +203,42 @@ describe('createEip1193Provider', () => {
         .catch((e) => e);
       expect(err).toBeInstanceOf(ProviderRpcError);
       expect((err as ProviderRpcError).code).toBe(-32602);
+    });
+  });
+
+  describe('eth_blockNumber', () => {
+    function makeIndexer(height: number): IndexerAdapter {
+      return {
+        name: 'test-indexer',
+        chain: 'cardano',
+        getBalance: vi.fn(),
+        getUtxos: vi.fn(),
+        getLatestBlock: vi.fn().mockResolvedValue({
+          chain: 'cardano',
+          hash: 'deadbeef',
+          height,
+          time: 1700000000,
+        }),
+        getNetworkInfo: vi.fn(),
+      } as unknown as IndexerAdapter;
+    }
+
+    it('returns hex-encoded height when an indexer is wired', async () => {
+      const provider = createEip1193Provider({
+        adapter: makeAdapter(),
+        chain: 'cardano',
+        indexer: makeIndexer(1234567),
+      });
+      await expect(provider.request({ method: 'eth_blockNumber' })).resolves.toBe(
+        `0x${(1234567).toString(16)}`,
+      );
+    });
+
+    it('throws honest 4200 when no indexer is wired', async () => {
+      const provider = createEip1193Provider({ adapter: makeAdapter(), chain: 'cardano' });
+      const err = await provider.request({ method: 'eth_blockNumber' }).catch((e) => e);
+      expect((err as ProviderRpcError).code).toBe(4200);
+      expect((err as Error).message).toMatch(/no indexer wired/);
     });
   });
 

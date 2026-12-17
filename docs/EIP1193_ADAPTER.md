@@ -70,11 +70,19 @@ chain metadata (6, not 18). The doc-comments say this at every site.
 | `net_version`            | decimal chain id as string                     | ✅ live |
 | `eth_requestAccounts`    | `adapter.connect()` then `getAddress`          | ✅ live |
 | `eth_accounts`           | `getAddress` if snap installed, else `[]`      | ✅ live |
-| `eth_getBalance`         | `getBalance` → hex(lovelace smallest units)    | ✅ live |
+| `eth_getBalance`         | `getBalance` → hex(lovelace smallest units); honest account semantics — unknown addresses answer `0x0`, exactly as a real chain answers for strangers | ✅ live |
+| `eth_blockNumber`        | indexer `getLatestBlock().height`, hex-encoded | ✅ live (when `indexer` wired; else 4200) |
 | `personal_sign`          | future `cardano_signData` (CIP-8)              | 🚧 M3 — throws 4200 with milestone hint |
 | `eth_sendTransaction`    | future `cardano_signTx`+`submitTx`, UTxO rules | 🚧 M3 — throws 4200 |
 | `eth_signTypedData`      | no meaningful translation (EVM-specific)       | ❌ 4200 permanently |
 | `eth_call`               | no contract-VM state on Cardano L1             | ❌ 4200 permanently |
+
+> **Finding from the viem harness** (`packages/dapp-sdk/src/eip1193/viem-harness.test.ts`):
+> viem does **not** validate address formats client-side on read paths — a bech32
+> string round-trips through viem untouched. That makes read interop easier than
+> expected, but it means *no layer* guards against mixing address formats. The
+> honest-account-semantics rule above is the containment: worst case, a confused
+> dApp reads `0x0` for a stranger's address — never a wrong positive balance.
 | `eth_estimateGas`        | no gas on Cardano (ex-unit budget ≠ gas)       | ❌ 4200 permanently |
 | `eth_getTransactionCount`| no nonces in the UTxO model                    | ❌ 4200 permanently |
 

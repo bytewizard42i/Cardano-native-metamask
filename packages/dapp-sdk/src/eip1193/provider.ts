@@ -27,6 +27,7 @@
 
 import type { ChainId } from '@cmm/shared';
 import type { SnapAdapter } from '../adapter';
+import type { IndexerAdapter } from '../indexers/interface';
 import {
   lookupSyntheticChainId,
   type SyntheticChainIdEntry,
@@ -52,6 +53,13 @@ export interface CreateEip1193ProviderOptions {
   chain: ChainId;
   /** Network within the chain (e.g. 'preprod'). Defaults per chain-ids.ts. */
   network?: string;
+  /**
+   * Optional chain indexer. When provided, `eth_blockNumber` answers with
+   * the real latest block height. When omitted, `eth_blockNumber` throws
+   * the honest 4200 error. Wire with `createIndexer(chain, cfg)` from
+   * this package — mock indexers work fine for demoland/tests.
+   */
+  indexer?: IndexerAdapter;
 }
 
 /**
@@ -85,8 +93,6 @@ const DEFERRED: Record<string, string> = {
     'Cardano message signing (CIP-8/CIP-30 signData) is planned for CMM milestone M3 — follow docs/BUILD_STRATEGY.md.',
   eth_sign:
     'raw key signing is never exposed; Cardano message signing (CIP-8) lands in milestone M3.',
-  eth_blockNumber:
-    'block height passthrough is planned via the indexer layer but not yet wired — use createIndexer() directly for now.',
 };
 
 /**
@@ -100,7 +106,7 @@ const DEFERRED: Record<string, string> = {
 export function createEip1193Provider(
   options: CreateEip1193ProviderOptions,
 ): Eip1193Provider {
-  const { adapter, chain } = options;
+  const { adapter, chain, indexer } = options;
 
   const maybeEntry: SyntheticChainIdEntry | undefined = lookupSyntheticChainId(
     chain,
@@ -169,10 +175,38 @@ export function createEip1193Provider(
             `block tag "${blockTag}" unsupported — UTxO indexers answer current state only; pass "latest"`,
           );
         }
+        // HONEST ACCOUNT SEMANTICS (added after the viem-harness finding):
+        // on a real chain, eth_getBalance answers for the address you ask
+        // about — not for "the wallet's account". The Snap serves exactly
+        // one account, so: asking about THAT address yields the real
+        // balance; asking about anything else yields 0x0, exactly as an
+        // unknown account would on any chain. Silently answering for the
+        // wrong address would let a confused dApp believe some random
+        // EVM hex account is funded on Cardano — the failure mode the
+        // design doc's "no silent impedance mismatch" principle exists
+        // to prevent.
+        const queried = tuple?.[0];
+        const own = await adapter.getAddress(chain);
+        if (queried !== undefined && queried.toLowerCase() !== own.toLowerCase()) {
+          return '0x0';
+        }
         const balance = await adapter.getBalance(chain);
         // Smallest native units (lovelace), hex-encoded per JSON-RPC
         // convention. NOT wei — consumers must read decimals=6, not 18.
         return `0x${BigInt(balance.native.amount).toString(16)}`;
+      }
+
+      case 'eth_blockNumber': {
+        // Only honest when backed by a real indexer — height hex-encoded
+        // per JSON-RPC convention. Without one, fail loudly below.
+        if (indexer) {
+          const latest = await indexer.getLatestBlock();
+          return `0x${latest.height.toString(16)}`;
+        }
+        throw unsupportedMethod(
+          method,
+          'no indexer wired — pass `indexer: createIndexer(chain, cfg)` to createEip1193Provider for live block height',
+        );
       }
 
       /* ---------- everything else: fail loudly ---------- */
