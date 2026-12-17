@@ -242,6 +242,73 @@ describe('createEip1193Provider', () => {
     });
   });
 
+  describe('wagmi-style chain management', () => {
+    const preprodHex = `0x${(181501).toString(16)}`;
+
+    it('wallet_switchEthereumChain to the SERVED chain is a null success + emits chainChanged', async () => {
+      const provider = createEip1193Provider({ adapter: makeAdapter(), chain: 'cardano' });
+      const seen: unknown[] = [];
+      provider.on('chainChanged', (id) => seen.push(id));
+      await expect(
+        provider.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: preprodHex }],
+        }),
+      ).resolves.toBeNull();
+      expect(seen).toEqual([preprodHex]);
+    });
+
+    it('wallet_switchEthereumChain to any OTHER chain → 4902 unrecognized', async () => {
+      const provider = createEip1193Provider({ adapter: makeAdapter(), chain: 'cardano' });
+      const err = await provider
+        .request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x1' }] })
+        .catch((e) => e);
+      expect((err as ProviderRpcError).code).toBe(4902);
+      expect((err as Error).message).toMatch(/unrecognized chain/);
+    });
+
+    it('chainId comparison is case-insensitive (EIP-55 checksum noise)', async () => {
+      const provider = createEip1193Provider({ adapter: makeAdapter(), chain: 'cardano' });
+      await expect(
+        provider.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: preprodHex.toUpperCase() }],
+        }),
+      ).resolves.toBeNull();
+    });
+
+    it('wallet_addEthereumChain for the served chain is idempotent null', async () => {
+      const provider = createEip1193Provider({ adapter: makeAdapter(), chain: 'cardano' });
+      await expect(
+        provider.request({
+          method: 'wallet_addEthereumChain',
+          params: [{ chainId: preprodHex }],
+        }),
+      ).resolves.toBeNull();
+    });
+
+    it('missing chainId param → -32602', async () => {
+      const provider = createEip1193Provider({ adapter: makeAdapter(), chain: 'cardano' });
+      const err = await provider
+        .request({ method: 'wallet_switchEthereumChain', params: [{}] })
+        .catch((e) => e);
+      expect((err as ProviderRpcError).code).toBe(-32602);
+    });
+
+    it('wallet_getPermissions returns the eth_accounts capability shape', async () => {
+      const provider = createEip1193Provider({ adapter: makeAdapter(), chain: 'cardano' });
+      const perms = (await provider.request({ method: 'wallet_getPermissions' })) as unknown[];
+      expect(perms).toHaveLength(1);
+      expect((perms[0] as { parentCapability: string }).parentCapability).toBe('eth_accounts');
+    });
+
+    it('wallet_getPermissions empty when snap absent — no leak of account existence', async () => {
+      const adapter = makeAdapter({ isInstalled: vi.fn().mockResolvedValue(false) });
+      const provider = createEip1193Provider({ adapter, chain: 'cardano' });
+      await expect(provider.request({ method: 'wallet_getPermissions' })).resolves.toEqual([]);
+    });
+  });
+
   describe('honest errors for unsupported methods', () => {
     const provider = () => createEip1193Provider({ adapter: makeAdapter(), chain: 'cardano' });
 

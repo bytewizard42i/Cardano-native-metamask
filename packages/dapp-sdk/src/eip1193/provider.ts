@@ -209,6 +209,52 @@ export function createEip1193Provider(
         );
       }
 
+      /* ---------- wagmi-style chain management ---------- */
+      // Multi-chain connectors (wagmi et al.) probe these before anything
+      // else. One provider instance serves exactly ONE chain, so the
+      // honest semantics are: asking for the chain we already serve is a
+      // success no-op; asking for anything else is the standard
+      // "unrecognized chain" error — never a silent wrong-chain answer.
+      case 'wallet_switchEthereumChain':
+      case 'wallet_addEthereumChain': {
+        const tuple = params as [{ chainId?: string }?] | undefined;
+        const requestedHex = tuple?.[0]?.chainId;
+        if (requestedHex === undefined) {
+          throw invalidParams(method, 'missing { chainId } param');
+        }
+        if (requestedHex.toLowerCase() === chainIdEntry.hex.toLowerCase()) {
+          // Already serving this chain — switching/adding is a no-op.
+          // EIP-3326/EIP-3085 both specify null as the success result.
+          if (method === 'wallet_switchEthereumChain') emit('chainChanged', chainIdEntry.hex);
+          return null;
+        }
+        throw new ProviderRpcError(
+          4902,
+          `CMM: unrecognized chain ${requestedHex} — this provider serves ${chainIdEntry.hex} (${chain}/${chainIdEntry.network}) only. ` +
+            'Create a separate provider instance per chain; there is no multi-chain mux in the MVP.',
+          { requestedChainId: requestedHex },
+        );
+      }
+
+      // Common wallet probes that tooling uses for capability detection.
+      // Answering truthfully ("the account is the only permission") keeps
+      // connectors from falling into unknown-method failure paths.
+      case 'wallet_getPermissions':
+      case 'wallet_requestPermissions': {
+        // EIP-2255 shape. We expose exactly one capability: the account.
+        // requestPermissions does not prompt beyond what connect() does.
+        if (!(await adapter.isInstalled())) return [];
+        const address = await adapter.getAddress(chain).catch(() => undefined);
+        if (!address) return [];
+        return [
+          {
+            id: 'cmm-account',
+            parentCapability: 'eth_accounts',
+            caveats: [{ type: 'restrictReturnedAccounts', value: [address] }],
+          },
+        ];
+      }
+
       /* ---------- everything else: fail loudly ---------- */
       default: {
         const permanentWhy = PERMANENTLY_UNSUPPORTED[method];
