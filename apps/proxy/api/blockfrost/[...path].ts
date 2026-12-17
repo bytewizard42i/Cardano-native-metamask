@@ -100,13 +100,16 @@ export default async function handler(req: Request): Promise<Response> {
   // Path looks like /api/blockfrost/preprod/addresses/addr_test1...
   const parts = url.pathname.split('/').filter(Boolean);
   // parts: ["api", "blockfrost", "<network>", ...rest]
-  if (parts.length < 4 || parts[0] !== 'api' || parts[1] !== 'blockfrost') {
+  // NOTE: `network` is captured BEFORE the guard so TypeScript's control-flow
+  // narrowing applies after the `network === undefined` check (array-index
+  // access alone never narrows under noUncheckedIndexedAccess).
+  const network = parts[2];
+  if (parts.length < 4 || parts[0] !== 'api' || parts[1] !== 'blockfrost' || network === undefined) {
     return new Response(JSON.stringify({ error: 'bad_route' }), {
       status: 404,
       headers: { ...cors, 'content-type': 'application/json' },
     });
   }
-  const network = parts[2];
   const rest = parts.slice(3).join('/');
   const base = NETWORK_BASE_URLS[network];
   if (!base) {

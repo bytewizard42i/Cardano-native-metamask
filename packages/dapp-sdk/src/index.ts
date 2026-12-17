@@ -21,5 +21,6 @@ export {
   type CreateSnapAdapterOptions,
 } from './factory';
 export type { LiveReadonlyOptions } from './adapters/live-readonly';
+export * from './eip1193/index';
 export * from './indexers/index';
 export * from '@cmm/shared';

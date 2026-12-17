@@ -70,6 +70,7 @@ MetaMask has **~30M monthly active users** and is the default on-ramp to Web3 fo
 - **Accessible ⓘ tooltips** on every technical term with links to authoritative docs (CIPs, MetaMask Snaps, Blockfrost, BIP specs)
 - **Structured errors** (`CMM_UNKNOWN_METHOD`, `CMM_NOT_YET_IMPLEMENTED`, `CMM_INVALID_PARAMS`, `CMM_DERIVATION_FAILED`) so dApps branch on codes, not strings
 - **Param validation** on every Snap handler — malformed JSON rejected with precise errors
+- **EIP-1193 provider adapter** (`@cmm/dapp-sdk`, experimental) — an Ethereum-shaped provider object (`eth_chainId` / `eth_accounts` / `eth_getBalance` / `eth_blockNumber` / `wallet_switchEthereumChain` / `wallet_getPermissions`) that translates into our SnapAdapter, so stock EVM tooling (viem, wagmi, AI-agent chain tools) can be pointed at Cardano + Midnight unmodified. Honest-error doctrine: methods with no UTxO meaning fail loudly with standard 4200s, never silent emulation. Validated against real viem in `viem-harness.test.ts` — see [`docs/EIP1193_ADAPTER.md`](./docs/EIP1193_ADAPTER.md)
 
 ### 🔜 Next (M2)
 
@@ -150,6 +151,7 @@ Each package has its own README with API surface + usage examples.
 | [`docs/REFERENCE_REPOS.md`](./docs/REFERENCE_REPOS.md) | The six MetaMask repos we forked for reference (incl. the BTC Snap EUTXO template) |
 | [`docs/TESTING_STRATEGY.md`](./docs/TESTING_STRATEGY.md) | **How we test the Snap** — deep-dive on MetaMask's own test patterns + our adopted strategy |
 | [`docs/SECURITY_CHECKLIST.md`](./docs/SECURITY_CHECKLIST.md) | **Living threat model** — Snap, Cardano, and Midnight-specific risks, mapped to enforcement |
+| [`docs/EIP1193_ADAPTER.md`](./docs/EIP1193_ADAPTER.md) | **EVM-compat experiment** — the EIP-1193 adapter design doctrine: honest errors, bech32-verbatim, synthetic chain IDs, viem harness findings |
 | [`docs/DEEP_DIVE_METAMASK_INTEGRATION.md`](./docs/DEEP_DIVE_METAMASK_INTEGRATION.md) | The full research deep-dive: ecosystem map, Snap mechanics, allowlist process, MetaMask's revenue model |
 
 ### Session Log
